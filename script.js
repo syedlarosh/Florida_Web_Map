@@ -276,7 +276,7 @@ function popup(f,title){
  for(const k of keys)if(obj[k]!=null&&obj[k]!==''&&typeof obj[k]!=='object'){node('small',d,k.replaceAll('_',' '));node('div',d,obj[k])}
  return d
 }
-const permitColors=['#faf8ff','#ded5ff','#b59aee','#8961d2','#592ca4','#2d075d']
+const permitColors=['#fff6c2','#c2f6cd','#75e4dc','#59bff5','#8799ff','#bf83ed']
 const permitBreaks=[0,10,30,100,300,Infinity]
 function permitOverlay(){
  const geo=__INLINE_permits__
@@ -342,13 +342,13 @@ function permitOverlay(){
  }
  function paintPermit(f){
  const n=totalUnits(f)
- return {color:'#211238',weight:2.2,opacity:1,fillColor:permitColors[permitBreaks.findIndex(v=>n<=v)],fillOpacity:.83}
+ return {color:'#ffffff',weight:1.5,opacity:1,fillColor:permitColors[permitBreaks.findIndex(v=>n<=v)],fillOpacity:.55}
  }
  const shaded=L.geoJSON(geo,{pane:'permitPane',renderer,smoothFactor:.2,bubblingMouseEvents:false,style:paintPermit,
  onEachFeature:(f,l)=>{
  l.bindTooltip(()=>f.properties.Name+' · '+yearBox.value+' · '+fmt(totalUnits(f))+' units',{sticky:true})
  l.bindPopup(()=>detail(f.properties),{className:'permitPop',maxWidth:490,minWidth:Math.min(460,m.getSize().x-54),autoPanPadding:[12,24]})
- l.on('mouseover',()=>l.setStyle({color:'#ffbf35',weight:3.2})).on('mouseout',()=>l.setStyle(paintPermit(f)))
+ l.on('mouseover',()=>l.setStyle({color:'#ffffff',weight:3.2,fillOpacity:.7})).on('mouseout',()=>l.setStyle(paintPermit(f)))
  }})
  yearBox.onchange=()=>{shaded.setStyle(paintPermit);m.closePopup()}
  shaded.on('add',poll)
