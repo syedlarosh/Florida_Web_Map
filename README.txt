@@ -24,7 +24,11 @@ Open GIS layers, select SOCDS Building Permits or use the county and reporting a
 
 The HUD report link in each popup opens the filtered official report. Review the HUD site terms there. Only if you accept them and authorize server-side acceptance for automated requests, set HUD_TERMS_ACCEPTED=true in Vercel Project Settings > Environment Variables and redeploy. The function submits the terms form when required. No saved cookies are needed.
 
-On first layer activation per page load the app requests /api/permits. Successful responses can be cached for six hours. Reload to check again. HUD report plus a date means all 377 reporting areas passed validation. Saved HUD CSV means the embedded export is in use. The live parser was tested against simulated report tables, not the gated live report. If HUD requires browser rendering, changes markup or blocks the request the CSV remains available. Open /api/permits on the deployed domain to check for JSON data or a 503 error. Local file use has no server refresh.
+SOCDS checks the HUD report when opened, hourly while visible and during the daily Vercel job. Valid results are cached for six hours. If HUD does not respond, the API uses the most recent validated HUD snapshot available from reports/florida-permits.json or cache. It labels this fallback and shows its date. Years start at 2025. The popup compares the selected year with the prior year when available. The last activity date is based on positive reported units.
+
+For the authorized HUD backup, run node scripts/refresh-hud.js with HUD_TERMS_ACCEPTED=true after accepting the HUD terms. You can also supply a downloaded HUD report HTML path as an argument. Only changed, validated snapshots should be committed.
+
+Use Refresh Data under Month to recheck the current and historical Realtor.com files immediately. This preserves filters and keeps the last valid values on failure.
 
 Source and coverage
 The 27,144 values come from the supplied SOCDS monthly preliminary export for 2025 and 2026. Shading represents authorized housing units, not the number of permit documents. The map uses the same six annual classes across both years. The statewide URL is linked in each popup. GitHub Pages serves the embedded figures without the Vercel function.

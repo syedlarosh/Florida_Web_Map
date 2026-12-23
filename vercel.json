@@ -2,6 +2,9 @@
   "functions": {
     "api/market.js": {
       "maxDuration": 300
+    },
+    "api/permits.js": {
+      "maxDuration": 180
     }
   },
   "crons": [

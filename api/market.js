@@ -67,7 +67,8 @@ function sync(kind,cache,old){
 }
 module.exports=async(req,res)=>{
  res.setHeader('Cache-Control','no-store')
- if(req.method!=='GET')return res.status(405).end()
+ const manual=req.method==='POST'&&req.headers['x-market-refresh']==='1'
+ if(req.method!=='GET'&&!manual)return res.status(405).end()
  try{
  const cache=getCache(),year=req.query?.year
  const hist=await cache.get(key+'history')
@@ -78,17 +79,18 @@ module.exports=async(req,res)=>{
   return res.json({...unpack(part),version:hist.parts[year]})
  }
  const cron=req.headers['user-agent']==='vercel-cron/1.0'&&(!process.env.CRON_SECRET||req.headers.authorization==='Bearer '+process.env.CRON_SECRET)
+ if(cron)waitUntil(require("./permits").refresh().catch(()=>{}))
  let current=await cache.get(key+'current'),stale=false
- if(!current||Date.now()-current.checked>3600000){
+ if(manual||!current||Date.now()-current.checked>3600000){
   try{current=await sync('current',cache,current)}catch(err){console.warn('Market refresh',err.message);stale=true}
  }
  let info=hist
- if(!hist||Date.now()-hist.checked>86400000||(cron&&Date.now()-hist.checked>3600000)){
+ if(manual||!hist||Date.now()-hist.checked>86400000||(cron&&Date.now()-hist.checked>3600000)){
   const task=sync('history',cache,hist).catch(err=>{console.warn('History refresh',err.message);return hist})
-  if(cron)info=await task
+  if(cron||manual)info=await task
   else waitUntil(task)
  }
  if(!current)return res.status(503).json({error:'Current release unavailable'})
- return res.json({current,stale,history:info||null})
+ return res.json({current,stale,history:info||null,historyFailed:manual&&info===hist})
  }catch(err){console.warn('Market API',err.message);return res.status(503).json({error:'Market data temporarily unavailable'})}
 }

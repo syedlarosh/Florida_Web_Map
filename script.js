@@ -176,6 +176,11 @@ mobile.onchange=()=>sidebar(mobile.matches)
 $('reset').click()
 ;(()=>{
  const state=$('marketStatus'),month=$('month'),range=$('slide')
+ const refresh=document.createElement('button')
+ refresh.type='button';refresh.id='refreshMarket';refresh.textContent='↻  Refresh Data'
+ refresh.style.cssText='width:100%;font-weight:600;color:white;background:#006e62;border:0;min-height:38px;margin:2px 0'
+ state.before(refresh)
+ refresh.onclick=()=>check(true)
  const monthName=d=>new Date(+d.slice(0,4),+d.slice(4)-1).toLocaleDateString('en-US',{month:'short',year:'numeric'})
  const localKey='fl-market-latest-v1'
  let retried=false,current=null,index=null,busy=false,last=0,notice='Checking Realtor.com…'
@@ -195,8 +200,8 @@ $('reset').click()
   $('marketPeriod').textContent=period
   loadSelected()
  }
- async function request(suffix=''){
-  const res=await fetch('/api/market'+suffix,{cache:'no-store',signal:AbortSignal.timeout(40000)})
+ async function request(suffix='',manual=false){
+  const res=await fetch('/api/market'+suffix,{cache:'no-store',...(manual?{method:'POST',headers:{'X-Market-Refresh':'1'}}:{}),signal:AbortSignal.timeout(manual?295000:40000)})
   if(!res.ok)throw Error('Server unavailable')
   return res.json()
  }
@@ -228,30 +233,33 @@ $('reset').click()
  month.oninput=loadSelected
  range.oninput=()=>{month.value=range.value;loadSelected()}
  $('reset').addEventListener('click',loadSelected)
- async function check(){
+ async function check(manual=false){
   if(busy)return
   busy=true;last=Date.now()
+  refresh.disabled=true
+  if(manual){refresh.textContent='Refreshing…';status('Checking Realtor.com and historical revisions…')}
   try{
-   let r=await request()
+   let r=await request('',manual)
    if(!valid(r.current)||r.current.dates[0]<(current?.dates[0]||'202611'))throw Error('Invalid release')
    current=r.current;index=r.history
    notice=(r.stale?'Last good data':'Realtor.com')+' · '+monthName(current.dates[0])+' · Checked '+new Date(current.checked).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
+   if(manual)notice=(r.stale?'Refresh failed · ':r.historyFailed?'History unavailable · ':'Refreshed · ')+notice
    if(!index)notice+=' · History pending'
    else if(Date.now()-index.checked>36*3600000)notice+=' · History check delayed'
    try{localStorage.setItem(localKey,JSON.stringify(current))}catch{}
    update()
    if(!index&&!r.stale&&!retried){retried=true;setTimeout(()=>{if(!index&&Date.now()-last>240000)check()},300000)}
   }catch{notice='Update unavailable · Saved through '+monthName(months.at(-1));status(notice)}
-  finally{busy=false}
+  finally{busy=false;refresh.disabled=false;refresh.textContent='↻  Refresh Data'}
  }
  try{
   let c=JSON.parse(localStorage.getItem(localKey))
   if(valid(c)&&c.dates[0]>=months.at(-1)){current=c;update()}
  }catch{}
- if(location.protocol==='file:'){status('Offline copy · Deploy on Vercel for updates');return}
+ if(location.protocol==='file:'){refresh.disabled=true;status('Offline copy · Deploy on Vercel for updates');return}
  status(notice);check()
  const tick=()=>{if(!document.hidden&&Date.now()-last>=900000)check()}
- setInterval(tick,60000);document.addEventListener('visibilitychange',tick);window.addEventListener('online',check)
+ setInterval(tick,60000);document.addEventListener('visibilitychange',tick);window.addEventListener('online',()=>check())
 })()
 
 
@@ -273,45 +281,63 @@ const permitBreaks=[0,10,30,100,300,Infinity]
 function permitOverlay(){
  const geo=__INLINE_permits__
  const badge=document.querySelector('.permitStatus')
+ let checking=false,lastTry=0,good='',reportYear=2026
  async function syncHUD(){
- if(!/^https?:$/.test(location.protocol))return
+ if(checking||!/^https?:$/.test(location.protocol))return
+ checking=true;lastTry=Date.now()
  badge.textContent='Checking HUD…'
  try{
- const r=await fetch('/api/permits',{signal:AbortSignal.timeout(30000)})
+ const r=await fetch('/api/permits',{cache:'no-store',signal:AbortSignal.timeout(175000)})
  if(!r.ok)throw Error()
- const {data,checked}=await r.json()
+ const {data,checked,latest,lastYear,source,stale}=await r.json()
+ if(!Number.isInteger(lastYear)||lastYear<2026||lastYear>2100||!/^20[0-9]{4}$/.test(latest))throw Error()
  const fresh=geo.features.map(f=>{
- const a=data[f.properties.Location.split(',')[0]]
- if(a.length!==24||!a.every(x=>x.length===3&&x.every(Number.isSafeInteger)&&x[0]===x[1]+x[2]))throw Error()
+ const a=data[f.properties.Location.split(', FL (')[0]]
+ if(!a||a.length!==(lastYear-2024)*12||!a.every(x=>Array.isArray(x)&&x.length===3&&x.every(Number.isSafeInteger)&&x[0]===x[1]+x[2]))throw Error()
  return a.map(x=>x.slice(1))
  })
+ const follow=+yearBox.value===reportYear
+ for(let y=reportYear+1;y<=lastYear;y++)yearBox.prepend(new Option(y,y))
+ if(follow)yearBox.value=lastYear
+ reportYear=lastYear
  geo.features.forEach((f,i)=>f.properties.units=fresh[i])
  shaded.setStyle(paintPermit)
- badge.textContent='HUD report • '+new Date(checked).toLocaleDateString()
- }catch{badge.textContent='Saved HUD CSV • live report unavailable'}
- m.eachLayer(l=>{if(l.feature?.properties?.units&&l.isPopupOpen())l.getPopup().update()})
+ const label=new Date(+latest.slice(0,4),+latest.slice(4)-1).toLocaleDateString('en-US',{month:'short',year:'numeric'})
+ good=(source==='HUD SOCDS'?'HUD SOCDS':'Saved HUD snapshot')+' · Last activity '+label+' · '+new Date(checked).toLocaleDateString()
+ badge.textContent=good+(stale?' · Direct HUD feed unavailable':'')
+ }catch{badge.textContent=(good||'Saved HUD CSV')+' · Live check unavailable'}
+ finally{checking=false}
+ if(m.hasLayer(shaded))shaded.eachLayer(l=>{if(l.isPopupOpen())l.getPopup().setContent(detail(l.feature.properties))})
  }
- syncHUD()
+ const poll=()=>{if(!document.hidden&&m.hasLayer(shaded)&&Date.now()-lastTry>3600000)syncHUD()}
+ setInterval(poll,300000)
+ document.addEventListener('visibilitychange',poll)
  if(!m.getPane('permitPane'))m.createPane('permitPane').style.zIndex=445
  const renderer=L.canvas({pane:'permitPane',padding:.35})
  const fmt=n=>n.toLocaleString('en-US')
  function detail(p){
+ const first=Math.max(2025,+yearBox.value-1),offset=(first-2025)*12
+ const reportLink=new URL('https://www.huduser.gov/socds/permits/report')
+ reportLink.search=new URLSearchParams({geography:'states','states[]':'12',periods:'monthlyP','report[]':'all_county_jurisdictions'})
+ for(const id of ["12001", "12003", "12005", "12007", "12009", "12011", "12013", "12015", "12017", "12019", "12021", "12023", "12027", "12029", "12031", "12033", "12035", "12037", "12039", "12041", "12043", "12045", "12047", "12049", "12051", "12053", "12055", "12057", "12059", "12061", "12063", "12065", "12067", "12069", "12071", "12073", "12075", "12077", "12079", "12081", "12083", "12085", "12086", "12087", "12089", "12091", "12093", "12095", "12097", "12099", "12101", "12103", "12105", "12107", "12113", "12115", "12117", "12109", "12111", "12119", "12121", "12123", "12125", "12127", "12129", "12131", "12133"])reportLink.searchParams.append('counties[]',id)
+ for(const y of [first+1,first])reportLink.searchParams.append('years[]',y)
+ for(const k of [6,1,5])reportLink.searchParams.append('series[]',k)
  const rows=p.units.map(([s,a])=>[s+a,s,a])
  function cellset(i,total=false){
  const part=total?rows.slice(i,i+12):[rows[i]]
  return [0,1,2].map(j=>'<td>'+(part[0]?fmt(part.reduce((v,r)=>v+r[j],0)):'—')+'</td>').join('')
  }
  return `<section class="permitBody"><small>SOCDS BUILDING PERMITS</small><h3>${p.Location}</h3>
- <table><thead><tr><th rowspan="2">Month</th><th colspan="3">2025</th><th colspan="3">2026</th></tr>
+ <table><thead><tr><th rowspan="2">Month</th><th colspan="3">${first}</th><th colspan="3">${first+1}</th></tr>
  <tr>${'<th>Total</th><th>Single</th><th>Multi</th>'.repeat(2)}</tr></thead>
- <tbody>${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ').map((x,i)=>'<tr><th>'+x+'</th>'+cellset(i)+cellset(i+12)+'</tr>').join('')}
- <tr><th>Total</th>${cellset(0,true)+cellset(12,true)}</tr></tbody></table>
+ <tbody>${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ').map((x,i)=>'<tr><th>'+x+'</th>'+cellset(offset+i)+cellset(offset+i+12)+'</tr>').join('')}
+ <tr><th>Total</th>${cellset(offset,true)+cellset(offset+12,true)}</tr></tbody></table>
  <div>Housing units authorized • Single = single-family, Multi = all multifamily. Preliminary figures. Zeros may include unpublished months. — = unavailable.</div>
- ${badge.textContent} · <a href="https://www.huduser.gov/socds/permits/report?geography=states&states%5B%5D=12&counties%5B%5D=12001&counties%5B%5D=12003&counties%5B%5D=12005&counties%5B%5D=12007&counties%5B%5D=12009&counties%5B%5D=12011&counties%5B%5D=12013&counties%5B%5D=12015&counties%5B%5D=12017&counties%5B%5D=12019&counties%5B%5D=12021&counties%5B%5D=12023&counties%5B%5D=12027&counties%5B%5D=12029&counties%5B%5D=12031&counties%5B%5D=12033&counties%5B%5D=12035&counties%5B%5D=12037&counties%5B%5D=12039&counties%5B%5D=12041&counties%5B%5D=12043&counties%5B%5D=12045&counties%5B%5D=12047&counties%5B%5D=12049&counties%5B%5D=12051&counties%5B%5D=12053&counties%5B%5D=12055&counties%5B%5D=12057&counties%5B%5D=12059&counties%5B%5D=12061&counties%5B%5D=12063&counties%5B%5D=12065&counties%5B%5D=12067&counties%5B%5D=12069&counties%5B%5D=12071&counties%5B%5D=12073&counties%5B%5D=12075&counties%5B%5D=12077&counties%5B%5D=12079&counties%5B%5D=12081&counties%5B%5D=12083&counties%5B%5D=12085&counties%5B%5D=12086&counties%5B%5D=12087&counties%5B%5D=12089&counties%5B%5D=12091&counties%5B%5D=12093&counties%5B%5D=12095&counties%5B%5D=12097&counties%5B%5D=12099&counties%5B%5D=12101&counties%5B%5D=12103&counties%5B%5D=12105&counties%5B%5D=12107&counties%5B%5D=12113&counties%5B%5D=12115&counties%5B%5D=12117&counties%5B%5D=12109&counties%5B%5D=12111&counties%5B%5D=12119&counties%5B%5D=12121&counties%5B%5D=12123&counties%5B%5D=12125&counties%5B%5D=12127&counties%5B%5D=12129&counties%5B%5D=12131&counties%5B%5D=12133&report%5B%5D=all_county_jurisdictions&sum_counties_name=&periods=monthlyP&years%5B%5D=2026&years%5B%5D=2025&series%5B%5D=6&series%5B%5D=1&series%5B%5D=5" target="_blank" rel="noopener">HUD report ↗</a></section>`
+ ${badge.textContent} · <a href="${reportLink.href}" target="_blank" rel="noopener">HUD report ↗</a></section>`
  }
  const yearBox=$('permitYear')
  function totalUnits(f){
- const start=yearBox.value==='2025'?0:12
+ const start=(+yearBox.value-2025)*12
  return f.properties.units.slice(start,start+12).reduce((n,[s,a])=>n+s+a,0)
  }
  function paintPermit(f){
@@ -324,7 +350,9 @@ function permitOverlay(){
  l.bindPopup(()=>detail(f.properties),{className:'permitPop',maxWidth:490,minWidth:Math.min(460,m.getSize().x-54),autoPanPadding:[12,24]})
  l.on('mouseover',()=>l.setStyle({color:'#ffbf35',weight:3.2})).on('mouseout',()=>l.setStyle(paintPermit(f)))
  }})
- yearBox.onchange=()=>shaded.setStyle(paintPermit)
+ yearBox.onchange=()=>{shaded.setStyle(paintPermit);m.closePopup()}
+ shaded.on('add',poll)
+ syncHUD()
  return shaded
 }
 
