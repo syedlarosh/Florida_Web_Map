@@ -276,9 +276,9 @@ function popup(f,title){
  for(const k of keys)if(obj[k]!=null&&obj[k]!==''&&typeof obj[k]!=='object'){node('small',d,k.replaceAll('_',' '));node('div',d,obj[k])}
  return d
 }
-const permitColors=['#ede8fa','#a599d8','#6734ac']
-const permitBreaks=[10,100,Infinity]
-const permitLabels=['0–10','11–100','101+']
+const permitColors=['#f1e6ff','#d5baf5','#b48ae5','#9060ce','#682fa9','#400975']
+const permitBreaks=[100,500,1000,2000,3000,Infinity]
+const permitLabels=['0–100','101–500','501–1000','1001–2000','2001–3000','3001+']
 function permitOverlay(){
  const geo=__INLINE_permits__
  const badge=document.querySelector('.permitStatus')
@@ -343,13 +343,12 @@ function permitOverlay(){
  }
  function paintPermit(f){
  const n=totalUnits(f)
- return {stroke:false,weight:0,opacity:0,fillColor:permitColors[permitBreaks.findIndex(v=>n<=v)],fillOpacity:.55}
+ return {stroke:false,weight:0,opacity:0,fillColor:permitColors[permitBreaks.findIndex(v=>n<=v)],fillOpacity:.65}
  }
  const shaded=L.geoJSON(geo,{pane:'permitPane',renderer,smoothFactor:.2,bubblingMouseEvents:false,style:paintPermit,
  onEachFeature:(f,l)=>{
  l.bindTooltip(()=>f.properties.Name+' · '+yearBox.value+' · '+fmt(totalUnits(f))+' units',{sticky:true})
  l.bindPopup(()=>detail(f.properties),{className:'permitPop',maxWidth:490,minWidth:Math.min(460,m.getSize().x-54),autoPanPadding:[12,24]})
- l.on('mouseover',()=>l.setStyle({stroke:false,weight:0,opacity:0,fillOpacity:.7})).on('mouseout',()=>l.setStyle(paintPermit(f)))
  }})
  yearBox.onchange=()=>{shaded.setStyle(paintPermit);m.closePopup()}
  shaded.on('add',poll)
