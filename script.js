@@ -276,8 +276,9 @@ function popup(f,title){
  for(const k of keys)if(obj[k]!=null&&obj[k]!==''&&typeof obj[k]!=='object'){node('small',d,k.replaceAll('_',' '));node('div',d,obj[k])}
  return d
 }
-const permitColors=['#fff6c2','#c2f6cd','#75e4dc','#59bff5','#8799ff','#bf83ed']
-const permitBreaks=[0,10,30,100,300,Infinity]
+const permitColors=['#fff6c2','#75e4dc','#8799ff']
+const permitBreaks=[10,100,Infinity]
+const permitLabels=['0–10','11–100','101+']
 function permitOverlay(){
  const geo=__INLINE_permits__
  const badge=document.querySelector('.permitStatus')
@@ -342,13 +343,13 @@ function permitOverlay(){
  }
  function paintPermit(f){
  const n=totalUnits(f)
- return {color:'#ffffff',weight:1.5,opacity:1,fillColor:permitColors[permitBreaks.findIndex(v=>n<=v)],fillOpacity:.55}
+ return {stroke:false,weight:0,opacity:0,fillColor:permitColors[permitBreaks.findIndex(v=>n<=v)],fillOpacity:.55}
  }
  const shaded=L.geoJSON(geo,{pane:'permitPane',renderer,smoothFactor:.2,bubblingMouseEvents:false,style:paintPermit,
  onEachFeature:(f,l)=>{
  l.bindTooltip(()=>f.properties.Name+' · '+yearBox.value+' · '+fmt(totalUnits(f))+' units',{sticky:true})
  l.bindPopup(()=>detail(f.properties),{className:'permitPop',maxWidth:490,minWidth:Math.min(460,m.getSize().x-54),autoPanPadding:[12,24]})
- l.on('mouseover',()=>l.setStyle({color:'#ffffff',weight:3.2,fillOpacity:.7})).on('mouseout',()=>l.setStyle(paintPermit(f)))
+ l.on('mouseover',()=>l.setStyle({stroke:false,weight:0,opacity:0,fillOpacity:.7})).on('mouseout',()=>l.setStyle(paintPermit(f)))
  }})
  yearBox.onchange=()=>{shaded.setStyle(paintPermit);m.closePopup()}
  shaded.on('add',poll)
@@ -407,7 +408,7 @@ function buildTree(list,parent){
  box.id="permitToggle"
  const jump=node('div',parent,null,'permitJump')
  const legend=node('div',jump);legend.id='permitKey';legend.hidden=true
- legend.innerHTML='<label for="permitYear">Total units authorized <select id="permitYear"><option>2026</option><option>2025</option></select></label><div>'+['0','1–10','11–30','31–100','101–300','301+'].map((x,i)=>'<span><i style="background:'+permitColors[i]+'"></i>'+x+'</span>').join('')+'</div>'
+ legend.innerHTML='<label for="permitYear">Total units authorized <select id="permitYear"><option>2026</option><option>2025</option></select></label><div>'+permitLabels.map((x,i)=>'<span><i style="background:'+permitColors[i]+'"></i>'+x+'</span>').join('')+'</div>'
  node('small',jump,'Saved HUD CSV','permitStatus')
  node('small',jump,'377 reporting areas · Unshaded areas have no separate HUD record.','permitHelp')
  const countyPicker=node('select',jump)
