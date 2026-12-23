@@ -276,7 +276,7 @@ function popup(f,title){
  for(const k of keys)if(obj[k]!=null&&obj[k]!==''&&typeof obj[k]!=='object'){node('small',d,k.replaceAll('_',' '));node('div',d,obj[k])}
  return d
 }
-const permitColors=['#fff6c2','#75e4dc','#8799ff']
+const permitColors=['#ede8fa','#a599d8','#6734ac']
 const permitBreaks=[10,100,Infinity]
 const permitLabels=['0–10','11–100','101+']
 function permitOverlay(){
